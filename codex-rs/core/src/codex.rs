@@ -2876,23 +2876,29 @@ pub(crate) async fn run_turn(
     if total_usage_tokens >= auto_compact_limit {
         run_auto_compact(&sess, &turn_context).await;
     }
+    let is_subagent = matches!(
+        turn_context.client.get_session_source(),
+        SessionSource::SubAgent(_)
+    );
     let event = EventMsg::TurnStarted(TurnStartedEvent {
         model_context_window: turn_context.client.get_model_context_window(),
     });
     sess.send_event(&turn_context, event).await;
-    let input_messages = input
-        .iter()
-        .filter_map(|item| match item {
-            UserInput::Text { text, .. } => Some(text.clone()),
-            _ => None,
-        })
-        .collect::<Vec<String>>();
-    sess.notifier().notify(&UserNotification::AgentTurnStart {
-        thread_id: sess.conversation_id.to_string(),
-        turn_id: turn_context.sub_id.clone(),
-        cwd: turn_context.cwd.display().to_string(),
-        input_messages,
-    });
+    if !is_subagent {
+        let input_messages = input
+            .iter()
+            .filter_map(|item| match item {
+                UserInput::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect::<Vec<String>>();
+        sess.notifier().notify(&UserNotification::AgentTurnStart {
+            thread_id: sess.conversation_id.to_string(),
+            turn_id: turn_context.sub_id.clone(),
+            cwd: turn_context.cwd.display().to_string(),
+            input_messages,
+        });
+    }
 
     let skills_outcome = Some(
         sess.services
@@ -2983,14 +2989,16 @@ pub(crate) async fn run_turn(
 
                 if !needs_follow_up {
                     last_agent_message = sampling_request_last_agent_message;
-                    sess.notifier()
-                        .notify(&UserNotification::AgentTurnComplete {
-                            thread_id: sess.conversation_id.to_string(),
-                            turn_id: turn_context.sub_id.clone(),
-                            cwd: turn_context.cwd.display().to_string(),
-                            input_messages: sampling_request_input_messages,
-                            last_assistant_message: last_agent_message.clone(),
-                        });
+                    if !is_subagent {
+                        sess.notifier()
+                            .notify(&UserNotification::AgentTurnComplete {
+                                thread_id: sess.conversation_id.to_string(),
+                                turn_id: turn_context.sub_id.clone(),
+                                cwd: turn_context.cwd.display().to_string(),
+                                input_messages: sampling_request_input_messages,
+                                last_assistant_message: last_agent_message.clone(),
+                            });
+                    }
                     break;
                 }
                 continue;

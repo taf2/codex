@@ -84,12 +84,12 @@ echo "${@: -1}" >> $(dirname "${0}")/notify.txt"#,
                     .iter()
                     .map(|line| serde_json::from_str::<Value>(line))
                     .collect::<Result<Vec<_>, _>>()
-                    && payloads
-                        .iter()
-                        .any(|payload| payload["type"] == json!("agent-turn-complete"))
-                    {
-                        break payloads;
-                    }
+                && payloads
+                    .iter()
+                    .any(|payload| payload["type"] == json!("agent-turn-complete"))
+            {
+                break payloads;
+            }
             if Instant::now() >= deadline {
                 let notify_payload_raw = tokio::fs::read_to_string(&notify_file).await?;
                 let payloads = notify_payload_raw
